@@ -35,4 +35,4 @@ for release readiness.
 
 ## License
 
-MIT. See `LICENSE`.
+Apache License 2.0. See `LICENSE`.
