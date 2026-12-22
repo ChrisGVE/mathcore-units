@@ -31,6 +31,14 @@ extern crate alloc;
 #[macro_use]
 mod macros;
 
+mod constant_id;
 mod dimension;
+mod prefix;
+mod system;
+mod unit_id;
 
+pub use constant_id::ConstantId;
 pub use dimension::{BaseDim, Dimension};
+pub use prefix::{PrefixPolicy, SiPrefix};
+pub use system::System;
+pub use unit_id::UnitId;
