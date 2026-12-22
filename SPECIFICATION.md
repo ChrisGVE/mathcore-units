@@ -649,7 +649,7 @@ differ — UK variant is the default UnitId, US variant is explicit.
 | NauticalMile | nmi | Length | 1852 (exact) |
 | Pound | lb | Mass | 0.45359237 (exact, UK = US) |
 | Ounce | oz | Mass | 0.028349523125 (UK = US avoirdupois) |
-| Slug | slug | Mass | 14.593902937206 |
+| Slug | slug | Mass | 0.45359237 · 9.80665 / 0.3048 (exact, ≈ 14.5939) |
 | Grain | gr | Mass | 6.479891e-5 |
 | Gallon | gal | Volume | 4.54609e-3 (exact, **UK gallon**) |
 | Quart | qt | Volume | 1.1365225e-3 (UK, = ¼ UK gallon) |
@@ -661,9 +661,9 @@ differ — UK variant is the default UnitId, US variant is explicit.
 | FluidOunceUS | floz_us | Volume | 2.95735295625e-5 (US) |
 | DegreeFahrenheit | °F | Temperature | Affine { scale: 5/9, offset: (273.15 - 32·5/9) } |
 | DegreeRankine | °R | Temperature | Linear { scale: 5/9 } |
-| FootPound | ft·lb | Energy | 1.3558179483314 |
-| BritishThermalUnit | BTU | Energy | 1055.05585 (IT definition; catalog note lists variants) |
-| Horsepower | hp | Power | 745.6998715822702 (mechanical HP; metric HP differs, not in catalog) |
+| FootPound | ft·lb | Energy | 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 1.35582) |
+| BritishThermalUnit | BTU | Energy | 1055.05585262 (exact, IT definition; catalog note lists variants) |
+| Horsepower | hp | Power | 550 · 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 745.700; mechanical HP; metric HP differs, not in catalog) |
 
 **Strict alias enforcement — mass units:**
 - `gr` → **Grain** only. Never accepted as Gram abbreviation.
@@ -688,6 +688,13 @@ direct-alias precedence resolves unambiguously to Carat.
 
 Karat (as in gold purity, e.g., 18-karat gold) is a ratio, not a mass
 unit — NOT in catalog. Use `PartsPerX` or a fraction for purity.
+
+### 5.5b Radiation (specialty)
+
+| UnitId | Symbol | Dimension | Conversion |
+|---|---|---|---|
+| Curie | Ci | T⁻¹ | Linear { scale: 3.7e10 } → Bq (exact) |
+| Roentgen | R | M⁻¹·T·I | Linear { scale: 2.58e-4 } → C/kg (exact) |
 
 ### 5.6 Logarithmic units
 
