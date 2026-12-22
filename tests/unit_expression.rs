@@ -47,6 +47,16 @@ fn expressions_are_compared_by_structure_and_not_by_meaning() {
 }
 
 #[test]
+fn a_reference_makes_a_different_logarithm() {
+    let logarithm = |reference| Log {
+        op: LogOp::Log10,
+        argument: Box::new(atom(UnitId::Watt)),
+        reference,
+    };
+    assert_ne!(logarithm(Some(UnitId::Watt)), logarithm(None));
+}
+
+#[test]
 fn literals_are_compared_by_value() {
     assert_eq!(number("2/4"), number("1/2"));
 }
