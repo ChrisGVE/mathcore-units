@@ -1258,6 +1258,7 @@ mathcore-units/
 ├── SPECIFICATION.md                  # this file
 ├── src/
 │   ├── lib.rs                        # public re-exports + crate docs
+│   ├── macros.rs                     # enum + its ALL slice from one list
 │   ├── dimension.rs                  # BaseDim, Dimension
 │   ├── system.rs                     # System
 │   ├── unit_id.rs                    # UnitId (full enum)
@@ -1290,9 +1291,9 @@ mathcore-units/
 `PREFIXED_ALIASES`. The only public module is `catalog`, with `all` and
 `lookup`. The other modules are private.
 
-The test that `UnitId::ALL` and the other `ALL` slices are complete is a unit
-test inside the crate: only there does the compiler reject a `match` that
-misses a variant of a `#[non_exhaustive]` enum.
+Each enum with an `ALL` slice is generated, together with the slice, from one
+list of variants by a private macro (`src/macros.rs`). The slice therefore cannot
+miss a variant, and no test inside the crate is needed for it.
 
 ---
 
@@ -1412,3 +1413,5 @@ Decisions confirmed during spec review (2026-04-22):
 22. **Additions are 0.1.z releases**, following Cargo's compatibility rule.
 23. **The nautical mile belongs to SI, not Imperial**, so that it shares a system
     with the knot.
+24. **`ALL` slices are generated with their enum**, instead of being checked by a
+    test inside the crate. Tests live in `tests/` only.
