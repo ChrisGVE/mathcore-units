@@ -4,7 +4,8 @@
 //!
 //! The crate holds data and types only. It multiplies no units and converts no
 //! values; those operations belong to the crates built on it. What is known about
-//! each unit is in the [`catalog`].
+//! each unit is in the [`catalog`], and [`lookup_with_prefix`] finds the unit and the
+//! prefix that a token such as `km` stands for.
 //!
 //! # Example
 //!
@@ -14,6 +15,15 @@
 //! let acceleration = Dimension::from_exponents([(BaseDim::Length, 1), (BaseDim::Time, -2)]);
 //! assert_eq!(acceleration.exponent(BaseDim::Time), -2);
 //! assert_eq!(acceleration.exponent(BaseDim::Mass), 0);
+//! ```
+//!
+//! ```
+//! use mathcore_units::{catalog, lookup_with_prefix, SiPrefix, UnitId};
+//!
+//! let (prefix, unit) = lookup_with_prefix("MPa").expect("a unit with a prefix");
+//! assert_eq!(prefix, Some(SiPrefix::Mega));
+//! assert_eq!(unit, UnitId::Pascal);
+//! assert_eq!(catalog::lookup(unit).display_name(), "pascal");
 //! ```
 //!
 //! # Features
@@ -34,6 +44,7 @@ mod macros;
 
 pub mod catalog;
 
+mod alias;
 mod constant_id;
 mod conversion;
 mod dimension;
@@ -43,6 +54,7 @@ mod system;
 mod unit_expression;
 mod unit_id;
 
+pub use alias::{lookup_alias, lookup_with_prefix, PREFIXED_ALIASES};
 pub use catalog::unit_spec::UnitSpec;
 pub use constant_id::ConstantId;
 pub use conversion::{Conversion, LogBase, LogQuantity};

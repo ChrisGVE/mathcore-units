@@ -17,12 +17,10 @@ Specified in `SPECIFICATION.md`. Implemented so far:
 - `Conversion`, `Scale` and `StaticScale`: exact conversion factors, including
   powers of π
 - `SiPrefix`: the SI decimal prefixes
+- `lookup_alias` and `lookup_with_prefix`: the unit, and the SI prefix, that a
+  token such as `km`, `kohm` or `micrometers` stands for
 - Serde-capable wire format (opt-in via `serde` feature)
 - `no_std + alloc` support (opt in via `default-features = false`)
-
-Not implemented yet:
-
-- Lookup of unit symbols and SI prefixes
 
 ## Status
 

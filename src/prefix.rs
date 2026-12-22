@@ -171,3 +171,15 @@ pub enum PrefixPolicy {
     /// style applies it in place of [`SiDecimal`](Self::SiDecimal).
     SiDecimalRestricted,
 }
+
+impl PrefixPolicy {
+    /// Whether a unit with this policy takes the prefix.
+    pub(crate) const fn admits(self, prefix: SiPrefix) -> bool {
+        match self {
+            Self::None => false,
+            Self::SiDecimal => true,
+            Self::SiMultiples => prefix.exponent() >= SiPrefix::Kilo.exponent(),
+            Self::SiDecimalRestricted => prefix.is_power_of_1000(),
+        }
+    }
+}
