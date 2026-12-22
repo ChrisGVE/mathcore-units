@@ -1213,6 +1213,9 @@ lowest terms is reduced on reading; a zero denominator is an error. A missing
   read as `None`.
 - An unknown field, a repeated field or a repeated dimension is an error, so
   that a misspelled `prefix` is not silently dropped.
+- The forms shown here are the contract. A reader built on serde's derives also
+  takes a few equivalent spellings, such as `{"Meter": null}` for `"Meter"`. They are
+  never written, and a later release may refuse them.
 - Reading checks form, not sense: a prefix the unit does not admit is read
   without complaint, and rejecting it is up to mathcore-unitalg.
 - An older reader rejects a variant added later (`unknown variant`), so the
@@ -1269,6 +1272,7 @@ mathcore-units/
 │   ├── unit_expression.rs            # UnitExpression, BinaryOp, UnaryOp, LogOp
 │   ├── catalog/
 │   │   ├── mod.rs                    # master lookup functions
+│   │   ├── unit_spec.rs              # UnitSpec
 │   │   ├── si_base.rs                # 7 SI base + radian
 │   │   ├── si_derived.rs             # Hz, N, J, W, V, …, °C, liter, minute, hour, …
 │   │   ├── si_legacy.rs              # Gram, Dyne, Erg, Gauss, Poise, Stokes (CGS heritage)
@@ -1279,6 +1283,7 @@ mathcore-units/
 │   │   └── dimensionless.rs          # Count, %, ‰, ppm, ppb, sr
 │   └── alias.rs                      # alias + prefix decomposition
 └── tests/
+    ├── (one file per type)           # dimension.rs, scale.rs, prefix.rs, …
     ├── alias_collision_audit.rs      # CI-gated: zero ambiguity
     ├── serde_roundtrip.rs               # and rejection of malformed input (§ 7)
     ├── fixtures/wire/*.json          # golden wire fixtures, one per variant

@@ -29,6 +29,9 @@ jobs:
             flags: --no-default-features
           - name: serde without std
             flags: --no-default-features --features serde
+          # Overflow must panic in optimized builds too.
+          - name: all features, release
+            flags: --all-features --release
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
