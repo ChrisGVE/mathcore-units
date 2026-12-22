@@ -1,7 +1,7 @@
 # mathcore-units — Specification
 
-**Version:** draft-1 (2026-04-22)
-**Status:** draft, pre-freeze
+**Version:** draft-3 (2026-12-22)
+**Status:** scope accepted 2026-12-22; under audit, pre-freeze
 **Target release:** v0.1.0
 **Crate kind:** data-only (types + catalog + aliases; no algebra logic)
 
@@ -12,7 +12,7 @@ new aliases, new ConstantId variants) are permitted in minor versions;
 removals or renames require a major version bump coordinated with
 thales.
 
-The sibling documents `unitalg/SPECIFICATION.md` and
+The sibling documents `mathcore-unitalg/SPECIFICATION.md` and
 `mathcore-constants/SPECIFICATION.md` build on the types defined here.
 Neither is in scope for this document.
 
@@ -33,8 +33,10 @@ Neither is in scope for this document.
   arithmetic, with enum-valued leaves and a closed operator set.
 - The `ConstantId` enum — ID-only, paired with values in
   mathcore-constants.
-- The `Conversion` enum — Linear, Affine, Logarithmic, FromConstant,
-  Expression (escape hatch).
+- The `Conversion` enum — Linear, Affine, Logarithmic, FromConstant.
+- The composition of composed units: which units each one is a product
+  of (`eV` = e·V, `W` = J/s).
+- The exact number types `Scale` and `StaticScale`.
 - Alias lookup tables mapping parsed symbols to canonical `UnitId`.
 - Prefix tables (SI decimal prefixes, binary prefixes).
 - Vocabulary audit rules that guarantee zero ambiguity.
@@ -93,13 +95,21 @@ enum is treated as closed for v0.x.
 
 ```rust
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Dimension(pub BTreeMap<BaseDim, i32>);
+// serde: Serialize derived (transparent); Deserialize via from_exponents
+pub struct Dimension(BTreeMap<BaseDim, i32>);
+
+impl Dimension {
+    pub fn from_exponents(e: impl IntoIterator<Item = (BaseDim, i32)>) -> Self;
+    pub fn exponent(&self, base: BaseDim) -> i32;      // 0 when absent
+    pub fn iter(&self) -> impl Iterator<Item = (BaseDim, i32)> + '_;
+    pub fn is_dimensionless(&self) -> bool;
+}
 ```
 
-Zero-exponent entries MUST be omitted. Two `Dimension`s are equal iff
-their maps are equal (after zero removal). Dimensionless is represented
-by an empty map.
+Zero-exponent entries are never stored. The map is private so that this
+cannot be violated from outside: `from_exponents` adds up repeated bases and
+drops zeros, and deserialization goes through it. Two `Dimension`s are
+equal iff their maps are equal. Dimensionless is an empty map.
 
 **Arithmetic (convenience, spec-level):**
 - Multiplication of dimensions: add exponents per base.
@@ -121,6 +131,7 @@ Omitted keys have exponent 0. Empty object = dimensionless.
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum System {
     SI,          // meter-kilogram-second; includes SI-derived legacy units
                  //  (Gram, Dyne, Erg, Gauss, Poise, Stokes, bar, torr, atmosphere,
@@ -166,6 +177,7 @@ UnitId each. Volume units differ (UK gallon = 4.546 L, US gallon =
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum UnitId {
     // --- SI base ---
     Meter, Kilogram, Second, Ampere, Kelvin, Mole, Candela,
@@ -187,6 +199,10 @@ pub enum UnitId {
     Jansky,                             // radio astronomy flux density
     Hectare,                            // area
     Tonne,                              // 1000 kg
+    WattHour, AmpereHour, VoltAmpere,   // electrical engineering
+    Calorie,                            // thermochemical, 4.184 J
+    KilogramForce,                      // standard gravity, exact
+    Knot,                               // nautical mile per hour
 
     // --- SI-derived legacy (from CGS heritage, still in active use) ---
     Gram,                               // 10⁻³ kg; prefix target for sub-kg masses (mg, μg, ng)
@@ -201,6 +217,7 @@ pub enum UnitId {
     GallonUS, QuartUS, PintUS, FluidOunceUS,     // US customary (GallonUS = 3.785 L)
     DegreeFahrenheit, DegreeRankine,
     FootPound, BritishThermalUnit, Horsepower,
+    PoundForce, PoundPerSquareInch, MilePerHour,
 
     // --- Radiation (specialty) ---
     Curie,                              // activity (obsolete Bq variant, still in historical data)
@@ -233,9 +250,12 @@ pub enum UnitId {
 ```
 
 **Closure policy:** `UnitId` is closed for v0.x. Adding a variant is a
-minor version bump (non-breaking because consumers don't pattern-match
-exhaustively on external enums). Renaming or removing a variant is a
-major version bump.
+minor version bump. This is non-breaking because the enum is
+`#[non_exhaustive]`: a `match` in another crate must have a wildcard arm.
+The same holds for every enum marked so in this document. `BaseDim`,
+`UnitExpression`, `BinaryOp`, `UnaryOp` and `LogOp` are deliberately not
+marked: consumers must handle every case, and adding one is breaking.
+Renaming or removing a variant is a major version bump.
 
 **Naming policy:** CamelCase, English, mathematician-physicist
 convention. Avoid abbreviated variant names; abbreviations live in
@@ -244,31 +264,69 @@ aliases (§ 6).
 ### 2.5 `UnitSpec` — static catalog entry
 
 ```rust
-#[derive(Debug, Clone)]
+#[derive(Debug)]
+#[non_exhaustive]
 pub struct UnitSpec {
     pub id: UnitId,
-    pub dimension: Dimension,
+    pub dimension: &'static [(BaseDim, i32)],    // sorted by BaseDim, no zeros
     pub system: System,
-    pub canonical_symbol: &'static str,       // e.g. "m", "kg", "N"
-    pub display_name: &'static str,           // e.g. "meter", "Newton"
-    pub aliases: &'static [&'static str],     // e.g. ["metre", "meters"]
-    pub conversion: Conversion,               // to canonical SI
+    pub canonical_symbol: &'static str,          // e.g. "m", "kg", "N"
+    pub display_name: &'static str,              // e.g. "meter", "newton"
+    pub aliases: &'static [&'static str],        // e.g. ["metre", "meters"]
+    pub conversion: Conversion,                  // to canonical SI
     pub applies_prefix: PrefixPolicy,
+    pub composition: &'static [(UnitId, i32)],   // empty unless composed (§ 2.5.1)
+}
+
+impl UnitSpec {
+    pub fn dimension(&self) -> Dimension;        // owned form of the slice
 }
 ```
+
+Every field is constant data, so the whole catalog is a `static` table
+with or without `std`.
 
 **Not serde.** Static catalog entries are Rust-resident; consumers
 query via `catalog::lookup(UnitId) -> &'static UnitSpec`.
 
+#### 2.5.1 Composed units
+
+A **composed unit** is a named unit defined as a product of powers of
+other named units: the newton is kg·m·s⁻², the watt J·s⁻¹, the
+electronvolt e·V. `composition` records that product, one step deep and in
+the terms of the unit's own definition, so that a consumer can show
+`W = J/s` and not only `W = kg·m²·s⁻³`. Units that are not products of
+others (base units, and plain multiples such as the bar or the foot) have an
+empty `composition`.
+
+A composed unit equals `k · Π idᵉ` over its composition. The factor `k`
+is not stored, because it follows from the scales: the unit's scale divided
+by the product of the scales of its parts. For SI derived units k = 1. For
+the electronvolt, composed of C·V, k is the elementary charge in coulombs,
+1.602176634 × 10⁻¹⁹.
+
+Rules, tested in CI:
+
+1. The composition's dimension equals the unit's own `dimension`.
+2. Every part and the unit itself have a `Conversion::Linear`.
+3. The composition graph has no cycle: following it always ends at units
+   with an empty composition.
+4. Each `UnitId` appears at most once per composition, with a non-zero
+   exponent.
+
+Anonymous compounds (`m/s`, `W/(m²·K⁴)`) are not catalog entries. They are
+written as a `UnitExpression` (§ 2.8).
+
 ### 2.6 `Conversion` — conversion-to-canonical-SI
 
 ```rust
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Conversion {
     /// Linear: x_si = scale · x_unit
-    Linear { scale: Rational },
+    Linear { scale: StaticScale },
     /// Affine: x_si = scale · x_unit + offset   (e.g. Celsius, Fahrenheit)
-    Affine { scale: Rational, offset: Rational },
+    Affine { scale: StaticScale, offset: StaticScale },
     /// Logarithmic:
     ///     x_si = reference_unit_value · reference_scale · base^(x_unit / factor)
     /// where `reference_unit_value` is the canonical-SI value of the
@@ -278,7 +336,7 @@ pub enum Conversion {
     /// amplitude-dB.
     Logarithmic {
         reference: Option<UnitId>,  // None = dimensionless (plain dB, Neper)
-        reference_scale: Rational,  // factor on the reference (1 for dBW, 1e-3 for dBm, 2e-5 for dB SPL)
+        reference_scale: StaticScale,  // factor on the reference (1 for dBW, 1e-3 for dBm, 2e-5 for dB SPL)
         base: LogBase,              // base of the logarithm (Ten / E / Two)
         factor: i32,                // 10 for power-dB, 20 for amplitude-dB
     },
@@ -288,6 +346,7 @@ pub enum Conversion {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum LogBase {
     Ten,    // base 10 (all dB variants)
     E,      // base e (Neper)
@@ -295,9 +354,33 @@ pub enum LogBase {
 }
 ```
 
-`scale` and `offset` use arbitrary-precision `Rational`. Exact where
-possible (SI-2019 redefines several units with exact scale factors;
-astronomy units defined exactly).
+**Exact numbers.** Two types carry every scale. They have the same meaning
+and differ in where they can live:
+
+```rust
+/// Catalog form, constant: (num / den) · 10^exp10 · π^pi
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaticScale { pub num: i128, pub den: i128, pub exp10: i32, pub pi: i32 }
+
+/// Computation form, arbitrary precision: ratio · π^pi
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Scale { ratio: BigRational, pi: i32 }
+
+impl Scale {
+    pub fn new(ratio: BigRational, pi: i32) -> Self;   // pi is set to 0 when ratio is 0
+    pub fn ratio(&self) -> &BigRational;
+    pub fn pi(&self) -> i32;
+}
+impl From<StaticScale> for Scale { /* exact */ }
+```
+
+`BigRational` is `num_rational::BigRational`, the type thales uses, taken
+without default features so that `no_std + alloc` holds. The power of π is
+needed because a degree is π/180 rad and a parsec is 648000/π au: neither is
+rational, and rounding them would stop 180° from being exactly π.
+A `StaticScale` has `den > 0`, `gcd(num, den) = 1` and neither divisible by
+10; a CI test checks every entry. Every scale in § 5 is stored exactly.
+Arithmetic on `Scale` lives in mathcore-unitalg.
 
 The v0.1.0 catalog is covered by Linear / Affine / Logarithmic /
 FromConstant. An `Expression`-based escape hatch was considered and
@@ -310,20 +393,19 @@ variant in a minor version bump.
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PrefixPolicy {
-    SiDecimal,           // km, MPa, mA, nF, etc.
-    SiDecimalRestricted, // only power-of-3 prefixes (no hecto/deca/deci/centi)
-    None,                // prefixes not allowed (hours, days, AU, ly, …)
-    Binary,              // reserved; not used in v0.x (infotech cut)
+    None,                // no prefix (hour, day, foot, dB, …)
+    SiDecimal,           // every SI prefix (km, MPa, mA, nF, …)
+    SiMultiples,         // kilo and above only (Mpc, Gyr, kt, …)
+    SiDecimalRestricted, // powers of 1000 only; no catalog entry uses it
 }
 ```
 
-Rationale: some units accept all SI decimal prefixes (meter: km, cm,
-mm, μm, nm, …); some accept only engineering-notation prefixes (Pa:
-kPa, MPa, GPa — but NOT hPa in strict engineering contexts, though
-widely used in meteorology — hence `SiDecimal` default with
-`SiDecimalRestricted` as a style option); some accept none (AU,
-lightyear, day).
+`SiMultiples` serves units that are only ever scaled up: astronomical
+distances and years, and the tonne. `SiDecimalRestricted` is not assigned
+to any unit; it is the value a style-strict consumer applies in place of
+`SiDecimal`. § 6.4 gives the policy of every unit.
 
 The catalog's `applies_prefix` value combined with the catalog's
 `canonical_symbol` and the prefix table determines the set of valid
@@ -337,9 +419,13 @@ input tokens for the unit.
 #[cfg_attr(feature = "serde", serde(tag = "kind", content = "value"))]
 pub enum UnitExpression {
     /// Leaf: a named unit atom.
-    Atom { id: UnitId, prefix: Option<SiPrefix> },
+    Atom {
+        id: UnitId,
+        // left out of the output when None; missing and null both read as None
+        prefix: Option<SiPrefix>,
+    },
     /// Leaf: numeric literal (scale factor in unit arithmetic).
-    Literal(Rational),
+    Literal(Scale),
     /// Binary operator: Mul, Div, Pow.
     Binary {
         op: BinaryOp,
@@ -385,7 +471,7 @@ algebra (thermodynamic entropy `k_B ln Ω`, etc.), `reference` is None.
 ```json
 {"kind": "Atom", "value": {"id": "Meter", "prefix": "Kilo"}}
 {"kind": "Binary", "value": {
-    "op": {"kind": "Div"},
+    "op": "Div",
     "left": {"kind": "Atom", "value": {"id": "Meter"}},
     "right": {"kind": "Atom", "value": {"id": "Second"}}
 }}
@@ -396,6 +482,7 @@ algebra (thermodynamic entropy `k_B ln Ω`, etc.), `reference` is None.
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum SiPrefix {
     Quecto, Ronto, Yocto, Zepto, Atto, Femto, Pico, Nano, Micro, Milli,
     Centi, Deci,
@@ -473,6 +560,7 @@ gets its kg value, multiplies.
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum ConstantId {
     // --- Fundamental physical (CODATA exact) ---
     SpeedOfLight,            // c = 299_792_458 m/s exactly
@@ -551,62 +639,72 @@ category below.
 | Candela | cd | Luminosity | Linear { scale: 1 } |
 | Radian | rad | Angle | Linear { scale: 1 } |
 
-All SI base have `system: SI`, `applies_prefix: SiDecimal`.
+All SI base have `system: SI`.
 
 Steradian (sr) is a catalog entry with `dimension: empty` and
 `display_name: "steradian"`. Not a base dimension.
 
 ### 5.2 SI derived named
 
-| UnitId | Symbol | Dimension | Notes |
-|---|---|---|---|
-| Hertz | Hz | T⁻¹ | |
-| Newton | N | L·M·T⁻² | |
-| Pascal | Pa | L⁻¹·M·T⁻² | |
-| Joule | J | L²·M·T⁻² | |
-| Watt | W | L²·M·T⁻³ | |
-| Coulomb | C | T·I | |
-| Volt | V | L²·M·T⁻³·I⁻¹ | |
-| Farad | F | L⁻²·M⁻¹·T⁴·I² | |
-| Ohm | Ω | L²·M·T⁻³·I⁻² | Alias: "ohm" (ASCII) |
-| Siemens | S | L⁻²·M⁻¹·T³·I² | |
-| Weber | Wb | L²·M·T⁻²·I⁻¹ | |
-| Tesla | T | M·T⁻²·I⁻¹ | **Case-sensitive bare `T` = Tesla, always** |
-| Henry | H | L²·M·T⁻²·I⁻² | |
-| Lumen | lm | J | (steradian is dimensionless) |
-| Lux | lx | L⁻²·J | |
-| Becquerel | Bq | T⁻¹ | |
-| Gray | Gy | L²·T⁻² | |
-| Sievert | Sv | L²·T⁻² | Same dimension as Gy; different meaning |
-| Katal | kat | T⁻¹·N | |
-| DegreeCelsius | °C | Temperature | Affine { scale: 1, offset: 273.15 } |
+| UnitId | Symbol | Dimension | Composition | Notes |
+|---|---|---|---|---|
+| Hertz | Hz | T⁻¹ | s⁻¹ | |
+| Newton | N | L·M·T⁻² | kg·m·s⁻² | |
+| Pascal | Pa | L⁻¹·M·T⁻² | N·m⁻² | |
+| Joule | J | L²·M·T⁻² | N·m | |
+| Watt | W | L²·M·T⁻³ | J·s⁻¹ | |
+| Coulomb | C | T·I | A·s | |
+| Volt | V | L²·M·T⁻³·I⁻¹ | W·A⁻¹ | |
+| Farad | F | L⁻²·M⁻¹·T⁴·I² | C·V⁻¹ | |
+| Ohm | Ω | L²·M·T⁻³·I⁻² | V·A⁻¹ | Alias: "ohm" (ASCII) |
+| Siemens | S | L⁻²·M⁻¹·T³·I² | A·V⁻¹ | |
+| Weber | Wb | L²·M·T⁻²·I⁻¹ | V·s | |
+| Tesla | T | M·T⁻²·I⁻¹ | Wb·m⁻² | **Case-sensitive bare `T` = Tesla, always** |
+| Henry | H | L²·M·T⁻²·I⁻² | Wb·A⁻¹ | |
+| Lumen | lm | J | cd·sr | (steradian is dimensionless) |
+| Lux | lx | L⁻²·J | lm·m⁻² | |
+| Becquerel | Bq | T⁻¹ | s⁻¹ | |
+| Gray | Gy | L²·T⁻² | J·kg⁻¹ | |
+| Sievert | Sv | L²·T⁻² | J·kg⁻¹ | Same dimension as Gy; different meaning |
+| Katal | kat | T⁻¹·N | mol·s⁻¹ | |
+| DegreeCelsius | °C | Temperature | — | Affine { scale: 1, offset: 273.15 } |
+
+Each is `Linear { scale: 1 }` unless noted, and k = 1 for every composition.
 
 ### 5.3 SI-derived additional
 
 | UnitId | Symbol | Dimension | Notes |
 |---|---|---|---|
-| Liter | L, l | L³ | scale: 10⁻³ relative to m³. Uppercase `L` canonical. |
-| Minute | min | Time | Affine? No — Linear { scale: 60 } |
+| Liter | L, l | L³ | Linear { scale: 10⁻³ }; composed: m³. Uppercase `L` canonical. |
+| Minute | min | Time | Linear { scale: 60 } |
 | Hour | h | Time | Linear { scale: 3600 } |
 | Day | d | Time | Linear { scale: 86400 } |
 | Year | yr | Time | Linear { scale: 31557600 } (Julian year exact) |
 | Degree | ° | Angle | Linear { scale: π/180 }; alias "deg" |
 | ArcMinute | ′ | Angle | Linear { scale: π/10800 }; alias "arcmin" |
 | ArcSecond | ″ | Angle | Linear { scale: π/648000 }; alias "arcsec" |
-| Electronvolt | eV | Energy | Linear { scale: 1.602176634e-19 } (exact) |
+| Electronvolt | eV | Energy | Linear { scale: 1.602176634e-19 } (exact); composed: C·V, k = 1.602176634 × 10⁻¹⁹ |
 | AstronomicalUnit | au | Length | Linear { scale: 149597870700 } (IAU 2012 exact) |
 | LightYear | ly | Length | Linear { scale: 9460730472580800 } (c · Julian year, exact) |
-| Parsec | pc | Length | Linear { scale: 648000·au/π } |
+| Parsec | pc | Length | Linear { scale: 648000 · 149597870700 · π⁻¹ } (exact, IAU 2015) |
 | Bar | bar | Pressure | Linear { scale: 100000 } |
 | Torr | Torr | Pressure | Linear { scale: 101325/760 } |
 | Atmosphere | atm | Pressure | Linear { scale: 101325 } (exact) |
 | Mmhg | mmHg | Pressure | Linear { scale: 133.322387415 } |
-| Barn | b | Area | Linear { scale: 10⁻²⁸ } |
-| Jansky | Jy | W/m²/Hz | Linear { scale: 10⁻²⁶ } |
-| Hectare | ha | Area | Linear { scale: 10000 } |
+| Barn | b | Area | Linear { scale: 10⁻²⁸ }; composed: m² |
+| Jansky | Jy | M·T⁻² | Linear { scale: 10⁻²⁶ }; composed: W·m⁻²·Hz⁻¹ |
+| Hectare | ha | Area | Linear { scale: 10000 }; composed: m² |
 | Tonne | t | Mass | Linear { scale: 1000 } |
+| WattHour | Wh | Energy | Linear { scale: 3600 }; composed: W·h. `kWh` is kilo + Wh. |
+| AmpereHour | Ah | T·I | Linear { scale: 3600 }; composed: A·h. `mAh` is milli + Ah. |
+| VoltAmpere | VA | Power | Linear { scale: 1 }; composed: V·A. Apparent power. |
+| Calorie | cal | Energy | Linear { scale: 4.184 } (thermochemical, exact) |
+| KilogramForce | kgf | L·M·T⁻² | Linear { scale: 9.80665 } (exact); composed: kg·m·s⁻² |
+| Knot | kn | L·T⁻¹ | Linear { scale: 1852/3600 } (exact); composed: nmi·h⁻¹ |
 
-Minute/Hour/Day/Year have `applies_prefix: None`. Liter has SiDecimal.
+VoltAmpere has the dimension and scale of the watt, and AmpereHour the
+dimension of the coulomb. As with Gray and Sievert, they are separate units
+because they name different quantities.
 
 ### 5.4 SI-derived legacy (CGS heritage, still in active use)
 
@@ -619,10 +717,10 @@ StatCoulomb, Oersted, Maxwell, abampere / abvolt) are dropped.
 | UnitId | Symbol | System | Notes |
 |---|---|---|---|
 | Gram | g | SI | Linear { scale: 10⁻³ } → kg. Prefix target for sub-kg masses (mg, μg, ng). Required because SI base kg already carries `kilo`. |
-| Dyne | dyn | SI | Force; Linear { scale: 10⁻⁵ } → newton. Astrophysics / older literature. |
-| Erg | erg | SI | Energy; Linear { scale: 10⁻⁷ } → joule. Astrophysics luminosities (1 L_sun ≈ 3.828 × 10³³ erg/s). |
-| Poise | P | SI | Dynamic viscosity; Linear { scale: 0.1 } → Pa·s. Rheology / petroleum literature. |
-| Stokes | St | SI | Kinematic viscosity; Linear { scale: 10⁻⁴ } → m²/s. Similar context. |
+| Dyne | dyn | SI | Force; Linear { scale: 10⁻⁵ } → newton; composed: g·m·s⁻². Astrophysics / older literature. |
+| Erg | erg | SI | Energy; Linear { scale: 10⁻⁷ } → joule; composed: dyn·m. Astrophysics luminosities (1 L_sun ≈ 3.828 × 10³³ erg/s). |
+| Poise | P | SI | Dynamic viscosity; Linear { scale: 0.1 } → Pa·s; composed: Pa·s. Rheology / petroleum literature. |
+| Stokes | St | SI | Kinematic viscosity; Linear { scale: 10⁻⁴ } → m²/s; composed: m²·s⁻¹. Similar context. |
 | Gauss | G | SI | Magnetic flux density; Linear { scale: 10⁻⁴ } → tesla. Astrophysics pulsar / stellar-field literature. **Case-sensitive: bare `G` = Gauss, not Giga prefix.** |
 
 **Collision alert:** bare `G` = Gauss. The prefix `G` (giga) composes
@@ -649,7 +747,7 @@ differ — UK variant is the default UnitId, US variant is explicit.
 | NauticalMile | nmi | Length | 1852 (exact) |
 | Pound | lb | Mass | 0.45359237 (exact, UK = US) |
 | Ounce | oz | Mass | 0.028349523125 (UK = US avoirdupois) |
-| Slug | slug | Mass | 0.45359237 · 9.80665 / 0.3048 (exact, ≈ 14.5939) |
+| Slug | slug | Mass | 0.45359237 · 9.80665 / 0.3048 (exact, ≈ 14.5939); composed: lbf·s²·ft⁻¹ |
 | Grain | gr | Mass | 6.479891e-5 |
 | Gallon | gal | Volume | 4.54609e-3 (exact, **UK gallon**) |
 | Quart | qt | Volume | 1.1365225e-3 (UK, = ¼ UK gallon) |
@@ -661,9 +759,18 @@ differ — UK variant is the default UnitId, US variant is explicit.
 | FluidOunceUS | floz_us | Volume | 2.95735295625e-5 (US) |
 | DegreeFahrenheit | °F | Temperature | Affine { scale: 5/9, offset: (273.15 - 32·5/9) } |
 | DegreeRankine | °R | Temperature | Linear { scale: 5/9 } |
-| FootPound | ft·lb | Energy | 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 1.35582) |
+| FootPound | ft_lbf | Energy | 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 1.35582); composed: ft·lbf |
 | BritishThermalUnit | BTU | Energy | 1055.05585262 (exact, IT definition; catalog note lists variants) |
-| Horsepower | hp | Power | 550 · 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 745.700; mechanical HP; metric HP differs, not in catalog) |
+| Horsepower | hp | Power | 550 · 0.3048 · 0.45359237 · 9.80665 (exact, ≈ 745.700; mechanical HP; metric HP differs, not in catalog); composed: ft_lbf·s⁻¹ |
+| PoundForce | lbf | L·M·T⁻² | 0.45359237 · 9.80665 (exact, ≈ 4.44822); composed: lb·m·s⁻² |
+| PoundPerSquareInch | psi | Pressure | 0.45359237 · 9.80665 / 0.0254² (exact, ≈ 6894.76); composed: lbf·in⁻² |
+| MilePerHour | mph | L·T⁻¹ | 0.44704 (exact); composed: mi·h⁻¹ |
+
+**One token per symbol.** A catalog symbol never contains an operator or a
+space, because the expression parser splits on them. `ft·lbf` is therefore
+parsed as foot times pound-force, which has the value of FootPound; the
+single token is `ft_lbf`. The older `ft·lb` is not accepted for energy: it
+reads as length times mass. The sound pressure level is `dBSPL`.
 
 **Strict alias enforcement — mass units:**
 - `gr` → **Grain** only. Never accepted as Gram abbreviation.
@@ -682,9 +789,8 @@ US context must explicitly say `gal_us`.
 |---|---|---|---|
 | Carat | ct | Mass | Linear { scale: 2e-4 } (exact, 200 mg per ISO metric carat) |
 
-Alias `ct` — no collision: `c` (Centi) + `t` (Tonne) decomposition
-would yield centi-tonne (10 kg), never encountered in practice;
-direct-alias precedence resolves unambiguously to Carat.
+Alias `ct` — no collision: Tonne admits multiples only (§ 6.4), so `ct` has
+no reading as centi-tonne.
 
 Karat (as in gold purity, e.g., 18-karat gold) is a ratio, not a mass
 unit — NOT in catalog. Use `PartsPerX` or a fraction for purity.
@@ -694,7 +800,7 @@ unit — NOT in catalog. Use `PartsPerX` or a fraction for purity.
 | UnitId | Symbol | Dimension | Conversion |
 |---|---|---|---|
 | Curie | Ci | T⁻¹ | Linear { scale: 3.7e10 } → Bq (exact) |
-| Roentgen | R | M⁻¹·T·I | Linear { scale: 2.58e-4 } → C/kg (exact) |
+| Roentgen | R | M⁻¹·T·I | Linear { scale: 2.58e-4 } → C/kg (exact); composed: C·kg⁻¹ |
 
 ### 5.6 Logarithmic units
 
@@ -703,7 +809,7 @@ unit — NOT in catalog. Use `PartsPerX` or a fraction for purity.
 | Decibel | dB | Logarithmic { reference: None, reference_scale: 1, base: Ten, factor: 10 } — plain power ratio |
 | DecibelMilliwatt | dBm | Logarithmic { reference: Some(Watt), reference_scale: 10⁻³, base: Ten, factor: 10 } |
 | DecibelWatt | dBW | Logarithmic { reference: Some(Watt), reference_scale: 1, base: Ten, factor: 10 } |
-| DecibelSpl | dB SPL | Logarithmic { reference: Some(Pascal), reference_scale: 2×10⁻⁵, base: Ten, factor: 20 } |
+| DecibelSpl | dBSPL | Logarithmic { reference: Some(Pascal), reference_scale: 2×10⁻⁵, base: Ten, factor: 20 } |
 | Neper | Np | Logarithmic { reference: None, reference_scale: 1, base: E, factor: 1 } |
 
 The `reference_scale` encodes the per-variant reference level directly,
@@ -758,15 +864,22 @@ Alias table:
 ```rust
 pub fn lookup_alias(s: &str) -> Option<UnitId>;
 pub fn lookup_with_prefix(s: &str) -> Option<(Option<SiPrefix>, UnitId)>;
+
+/// Tokens that name a prefix and a unit together and cannot be split.
+pub static PREFIXED_ALIASES: &[(&str, SiPrefix, UnitId)];
 ```
 
-**Resolution order:**
-1. `lookup_alias(s)` — direct match against a catalog alias (longest
-   match wins).
-2. If (1) fails, try prefix decomposition: split at every prefix
-   boundary (1-char and 2-char prefixes), check if the remaining
-   substring is a canonical symbol or alias.
-3. If both fail, the token is not a valid unit.
+**Resolution order** (`lookup_with_prefix`):
+1. Exact match of the whole token against canonical symbols and aliases.
+2. Exact match against `PREFIXED_ALIASES`: `mas` and `μas` (also `µas`), the
+   astronomers' milli- and micro-arcsecond. They need their own table
+   because `as` alone is the attosecond.
+3. Prefix decomposition: for each prefix symbol the token starts with, the
+   rest must be a canonical symbol or alias of a unit whose policy (§ 6.4)
+   admits that prefix. Two prefixes are never combined.
+4. Otherwise the token is not a valid unit.
+
+`lookup_alias` performs step 1 only.
 
 **Example resolutions:**
 - `"m"` → `(None, Meter)` via direct match
@@ -776,7 +889,9 @@ pub fn lookup_with_prefix(s: &str) -> Option<(Option<SiPrefix>, UnitId)>;
   with CGS system simplification); the prefix machinery handles it.
 - `"T"` → direct match to Tesla. Never decomposed to Tera + nothing.
 - `"TT"` → no direct match; prefix decomp: `T` + `T` → `(Some(Tera), Tesla)`.
-- `"ms"` → ambiguous between `(Some(Milli), Second)` and `(None, Meter)·(None, Second)`. **Resolution:** the alias table lists `"ms"` as `(Some(Milli), Second)`. Implicit unit juxtaposition (`m · s` for meter-second) requires an explicit operator; bare token `ms` is always millisecond.
+- `"ms"` → no direct match; prefix decomposition → `(Some(Milli), Second)`.
+  A meter-second needs an explicit operator (`m·s`).
+- `"kkg"` → rejected: Kilogram admits no prefix, since it already has one.
 
 ### 6.2 Alias list (by UnitId; non-exhaustive, catalog freeze will be exhaustive)
 
@@ -795,13 +910,13 @@ pub fn lookup_with_prefix(s: &str) -> Option<(Option<SiPrefix>, UnitId)>;
 | AstronomicalUnit | AU, au |
 | Year | yr, year, years (no single-letter alias — `y` is Yocto prefix) |
 | Minute | min, minutes |
-| Hour | hr, hour, hours (bare `h` = Hour standalone; Hecto needs a companion atom) |
-| Day | day, days (bare `d` = Day standalone; Deci needs a companion atom) |
+| Hour | h, hr, hour, hours (`h` is the canonical symbol; Hecto needs a companion atom) |
+| Day | d, day, days (`d` is the canonical symbol; Deci needs a companion atom) |
 | SolarMass | M_sun, M_⊙, M_☉, Msun |
 | ElectronMass | m_e, me |
-| Hour | hr, hour, hours |
-| Day | d (only when unambiguous; see § 6.3) |
-| Minute | min, minutes |
+| ArcSecond | ″, arcsec; prefixed: mas, μas, µas |
+| FootPound | ft_lbf, ftlbf |
+| DecibelSpl | dBSPL, dB_SPL |
 | Percent | % |
 | PerMille | ‰, permille |
 | AtomicMassUnit | u, Da, dalton — `u` is the canonical AMU alias; Micro prefix must use `μ`/`µ` |
@@ -841,11 +956,15 @@ audit confirms no ambiguity exists. The audit tests (run in CI):
 | `TT` | (Tera, Tesla) | Prefix decomp; no direct alias |
 | `G` | Gauss (in unit context) | Bare atom takes precedence over Giga prefix |
 | `Gm` | (Giga, Meter) | No direct alias `Gm`; decomp succeeds |
-| `ms` | (Milli, Second) | Listed as direct alias (precedence over Meter·Second juxtaposition) |
+| `ms` | (Milli, Second) | Prefix decomp; juxtaposition is never read as a product |
+| `mas` | (Milli, ArcSecond) | `PREFIXED_ALIASES` |
+| `as` | (Atto, Second) | Prefix decomp; not an arcsecond |
+| `au` | AstronomicalUnit | Direct alias, over atto + `u` |
+| `kg` | Kilogram | Direct symbol, over kilo + `g`; same quantity |
 | `m` | Meter | Bare, case-sensitive; Milli prefix needs a companion atom |
 | `h` | Hour | Bare atom; Hecto prefix needs companion atom |
 | `hm` | (Hecto, Meter) | Prefix decomp |
-| `d` | Day | Bare atom (admitted only in time contexts; see § 6.4) |
+| `d` | Day | Bare atom; Deci prefix needs companion atom |
 | `cm` | (Centi, Meter) | Prefix decomp; Centimeter is NOT its own UnitId (dropped with CGS system simplification) |
 | `c` | (Centi, ???) invalid alone; reserved as constant in main-expr context | Prefixes never standalone. `c` = speed-of-light in main expression; `c` bare in unit annotation is an error. |
 | `e` | Reserved as electron-charge constant (main-expr); not a unit symbol | The letter is not a unit. Eulerian `e` lives in constants namespace, referenced as needed. |
@@ -854,33 +973,45 @@ audit confirms no ambiguity exists. The audit tests (run in CI):
 | `u` | AtomicMassUnit | Direct alias for AMU. Micro prefix requires `μ` (U+03BC) or `µ` (U+00B5); ASCII `u` never resolves to Micro |
 | `P` | Poise | Bare atom; Peta prefix needs companion |
 | `R` | Roentgen | Bare atom; Ronna prefix needs companion (10²⁷ scale absurd in practice) |
-| `ct` | Carat | Direct alias; centi-tonne decomp absurd (10 kg scale never encountered) |
+| `ct` | Carat | Direct symbol; Tonne admits no centi |
 | `gr` | Grain (imperial) | Direct alias; NEVER resolves to Gram |
 | `g` | Gram | Bare atom; prefix target for sub-kg masses |
 
 ### 6.4 Prefix admissibility per unit
 
-Not every unit accepts every prefix. The catalog encodes `applies_prefix`:
+Every catalog entry states its policy:
 
-- `SiDecimal`: all SI decimal prefixes accepted (SI base + most SI
-  derived)
-- `SiDecimalRestricted`: only power-of-3 prefixes (engineering-style).
-  Optional flag for stricter tokenization. Default is `SiDecimal`.
-- `None`: no prefixes (Hour, Day, Year, AU, lightyear, Parsec,
-  Degrees-of-angle, Celsius/Fahrenheit/Rankine, dB family)
+| Policy | Units |
+|---|---|
+| `SiDecimal` | Meter, Second, Ampere, Kelvin, Mole, Candela, Radian, Steradian; all of § 5.2 except DegreeCelsius; Liter, Electronvolt, Bar, Torr, Barn, Jansky, WattHour, AmpereHour, VoltAmpere, Calorie; all of § 5.4; Curie, Roentgen; AtomicMassUnit |
+| `SiMultiples` | Year, LightYear, Parsec, Tonne |
+| `None` | Kilogram, DegreeCelsius, Minute, Hour, Day, Degree, ArcMinute, ArcSecond, AstronomicalUnit, Atmosphere, Mmhg, Hectare, KilogramForce, Knot; all of § 5.5, § 5.5a and § 5.6; all of § 5.7 except AtomicMassUnit; all of § 5.8 except Steradian |
 
-Rationale for `None` on time and angle units: `km` is unambiguous, but
-`ksec` or `Gday` are nonsensical; prefix ambiguity grows catastrophic
-if allowed ( `min` = minute, not "milli-in"). Prefixes for time
-measure by other unit choice (ms = millisecond; there is no "kilo-
-second" even though SI permits it — prefer "hour" or "day" instead).
+Rationale: a prefix is admitted where it is written in practice (`Mpc`,
+`Gyr`, `kDa`, `kcal`), and refused where it is not, because each refusal
+removes possible collisions: `min` can only be a minute, since Inch takes no
+prefix, and `ft` only a foot, since Tonne takes no femto. The second is an
+SI unit and takes every prefix (`ms`, `ks`). Kilogram takes none because the
+prefix target for mass is Gram.
 
 ---
 
 ## 7. Wire format summary
 
-All serde-capable types use `#[serde(tag = "kind", content = "value")]`.
-Wire format is stable for v0.x.
+Wire format is stable for v0.x. Two rules cover it:
+
+- An enum without data is a plain string, the variant name: `"Meter"`,
+  `"Kilo"`, `"Div"`, `"SI"`. This is serde's default. It covers BaseDim,
+  System, UnitId, ConstantId, SiPrefix, LogBase, BinaryOp, UnaryOp and LogOp.
+- `UnitExpression`, the one enum that carries data, uses
+  `#[serde(tag = "kind", content = "value")]`.
+
+`Dimension` is an object of non-zero exponents (§ 2.2). `Scale` is an object
+with the ratio as a string in lowest terms and the power of π, which is left
+out when zero: `{"ratio": "1/180", "pi": 1}`, `{"ratio": "1000"}`. A string
+keeps arbitrary precision, which JSON numbers do not. Reading a ratio that is
+not in lowest terms normalizes it; a zero denominator is an error. A missing or
+null `prefix` is no prefix. Catalog types are not serialized.
 
 Example document (Expression + unit annotation, wire format):
 ```json
@@ -891,9 +1022,9 @@ Example document (Expression + unit annotation, wire format):
       "unit": {
         "kind": "Binary",
         "value": {
-          "op": {"kind": "Div"},
-          "left": {"kind": "Atom", "value": {"id": "Meter", "prefix": null}},
-          "right": {"kind": "Atom", "value": {"id": "Second", "prefix": null}}
+          "op": "Div",
+          "left": {"kind": "Atom", "value": {"id": "Meter"}},
+          "right": {"kind": "Atom", "value": {"id": "Second"}}
         }
       }
     }
@@ -918,7 +1049,9 @@ mathcore-units/
 │   ├── system.rs                     # System
 │   ├── unit_id.rs                    # UnitId (full enum)
 │   ├── prefix.rs                     # SiPrefix + PrefixPolicy
-│   ├── conversion.rs                 # Conversion, ConstantId
+│   ├── scale.rs                      # StaticScale, Scale
+│   ├── conversion.rs                 # Conversion, LogBase
+│   ├── constant_id.rs                # ConstantId
 │   ├── unit_expression.rs            # UnitExpression, BinaryOp, UnaryOp, LogOp
 │   ├── catalog/
 │   │   ├── mod.rs                    # master lookup functions
@@ -926,6 +1059,7 @@ mathcore-units/
 │   │   ├── si_derived.rs             # Hz, N, J, W, V, …, °C, liter, minute, hour, …
 │   │   ├── si_legacy.rs              # Gram, Dyne, Erg, Gauss, Poise, Stokes (CGS heritage)
 │   │   ├── imperial.rs               # UK default + US variants
+│   │   ├── specialty.rs              # Curie, Roentgen, Carat
 │   │   ├── logarithmic.rs            # dB family + Neper
 │   │   ├── constants_as_units.rs     # SolarMass, ElectronMass, …
 │   │   └── dimensionless.rs          # Count, %, ‰, ppm, ppb, sr
@@ -933,7 +1067,8 @@ mathcore-units/
 └── tests/
     ├── alias_collision_audit.rs      # CI-gated: zero ambiguity
     ├── serde_roundtrip.rs
-    └── catalog_coverage.rs           # all UnitId have a UnitSpec
+    ├── composition.rs                # § 2.5.1 rules
+    └── catalog_coverage.rs           # all UnitId have a UnitSpec; exact scales
 ```
 
 ---
@@ -947,8 +1082,8 @@ mathcore-units/
   change. Requires major bump coordinated with thales.
 - Feature flags:
   - `default = ["std"]`
-  - `std`: enables `std::collections::BTreeMap`, `String`, etc.
-    (otherwise `alloc`-only.)
+  - `std`: enables `std` in num-rational and serde. The crate itself needs
+    only `alloc`.
   - `serde`: enables serde derives.
 
 ---
@@ -960,9 +1095,9 @@ mathcore-units/
 | MU-1 | 8-dimension BaseDim enum (7 SI + angle); solid_angle NOT a base dim | Blocker |
 | MU-2 | Dimension as sparse BTreeMap<BaseDim, i32> with zero-omission | Blocker |
 | MU-3 | 3-entry System enum (SI / Imperial / None); MKS, CGS, Natural, Planck not as Systems | Blocker |
-| MU-4 | Closed UnitId enum with tag-and-content serde format | Blocker |
+| MU-4 | UnitId enum, `#[non_exhaustive]`, serialized as its variant name | Blocker |
 | MU-5 | Catalog: SI base + SI derived named + SI-derived additional + SI-derived legacy (CGS heritage) + Imperial (UK default + US variants) + logarithmic + constants-as-units + dimensionless | Blocker |
-| MU-6 | Conversion enum with exactly 4 variants: Linear / Affine / Logarithmic / FromConstant | Blocker |
+| MU-6 | Conversion enum with 4 variants: Linear / Affine / Logarithmic / FromConstant; every scale exact, including powers of π | Blocker |
 | MU-7 | ConstantId enum (ID-only, values in mathcore-constants) | Blocker |
 | MU-8 | UnitExpression parallel mini-AST with restricted operators (no trig, no calculus, no relation); `+` and `−` carry dimension-unification semantics, not pointwise arithmetic | Blocker |
 | MU-9 | Exhaustive alias + prefix-decomposition audit with zero ambiguity, CI-enforced | Blocker |
@@ -972,6 +1107,9 @@ mathcore-units/
 | MU-13 | Crate publishes with no logic — only data + types + lookup tables | Required |
 | MU-14 | Documentation coverage: README + WIRE-FORMAT + this SPECIFICATION | Required |
 | MU-15 | Unicode glyph aliases always-on (µ, Ω, ⊙, ⊕, ☾, etc.); no feature flag | Required |
+| MU-17 | Composed units record their composition; the four rules of § 2.5.1 hold | Blocker |
+| MU-18 | The catalog is a `static` table of constant data, identical with and without `std` | Blocker |
+| MU-19 | Every catalog entry states a prefix policy; `kpc`, `Mpc`, `Gyr`, `kWh`, `mas` resolve, `kkg` does not | Required |
 | MU-16 | Imperial volume units: UK default, US explicit variants (`Gallon` = UK, `GallonUS` = US; same pattern for pint/quart/floz) | Required |
 
 ---
@@ -1013,6 +1151,22 @@ Decisions confirmed during spec review (2026-04-22):
     abbreviation. Gram is `g`.
 13. **Carat added.** Metric carat (ISO), 200 mg exactly, alias `ct`.
     No collision — centi-tonne decomposition absurd in practice.
+
+Decided on 2026-12-22, when Chris accepted the scope and asked for "the
+composed units as well like eV":
+
+14. **Composed units are first-class.** The catalog records what each one is
+    a product of (§ 2.5.1). Added because they are in everyday use: Wh, Ah,
+    VA, cal, kgf, kn, lbf, psi, mph.
+15. **Scales are exact, with a power of π.** `Scale` and `StaticScale`
+    replace the unnamed `Rational` (issue 1).
+16. **The catalog is constant data** (issue 2), and `Dimension` keeps its map
+    private.
+17. **Extensible enums are `#[non_exhaustive]`** (issue 3).
+18. **Enums without data serialize as strings** (issue 4).
+19. **Every unit has a prefix policy**, with `SiMultiples` added and the
+    unused `Binary` removed (issue 5). This replaces the earlier rule that
+    parsec, light-year and year take no prefix.
 
 All v0.1.0 design questions resolved. Catalog freeze requires the
 exhaustive alias-and-prefix collision audit (CI-enforced, per MU-9).
