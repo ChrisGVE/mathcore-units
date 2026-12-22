@@ -68,3 +68,8 @@ pub use unit_id::UnitId;
 /// The arbitrary-precision rational number inside a [`Scale`], from the
 /// `num-rational` crate.
 pub use num_rational::BigRational;
+
+/// Runs the examples of the README as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExamples;
