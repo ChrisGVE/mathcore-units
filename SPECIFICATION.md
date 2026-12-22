@@ -963,6 +963,8 @@ resolves in either function.
 the same prefix and unit, with two exceptions that a consumer must observe. A
 prefixed ArcSecond is printed `mas` or `μas`. A prefixed AtomicMassUnit is printed
 with `Da` (`kDa`, `aDa`), because `au` would read back as the astronomical unit.
+One more combination reads back as another unit, but as the same quantity: kilo
+with Gram prints `kg`, which is read as Kilogram. It needs no special care.
 
 **Example resolutions:**
 - `"m"` → `(None, Meter)` via direct match
@@ -1425,3 +1427,6 @@ Decisions confirmed during spec review (2026-04-22):
     with the knot.
 24. **`ALL` slices are generated with their enum**, instead of being checked by a
     test inside the crate. Tests live in `tests/` only.
+25. **Kilo with Gram prints as `kg`** and reads back as Kilogram. § 6.1 listed two
+    exceptions to the round trip and left this one out, although § 6.3 has it;
+    found by the exhaustive test of the round trip.
