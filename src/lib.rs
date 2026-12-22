@@ -3,7 +3,8 @@
 //! numbers that convert them.
 //!
 //! The crate holds data and types only. It multiplies no units and converts no
-//! values; those operations belong to the crates built on it.
+//! values; those operations belong to the crates built on it. What is known about
+//! each unit is in the [`catalog`].
 //!
 //! # Example
 //!
@@ -31,6 +32,8 @@ extern crate alloc;
 #[macro_use]
 mod macros;
 
+pub mod catalog;
+
 mod constant_id;
 mod conversion;
 mod dimension;
@@ -40,6 +43,7 @@ mod system;
 mod unit_expression;
 mod unit_id;
 
+pub use catalog::unit_spec::UnitSpec;
 pub use constant_id::ConstantId;
 pub use conversion::{Conversion, LogBase, LogQuantity};
 pub use dimension::{BaseDim, Dimension};

@@ -9,6 +9,8 @@ Specified in `SPECIFICATION.md`. Implemented so far:
 - `Dimension`: exponents over eight base dimensions (the seven of the SI, plus
   plane angle)
 - `UnitId`: a closed vocabulary of named units
+- `catalog`: one `UnitSpec` per unit, with its dimension, system, symbol, names,
+  aliases, prefix policy, exact conversion to SI, and the units it is composed of
 - `UnitExpression`: a small expression tree for compound units such as m/s
 - `ConstantId`: names of physical and mathematical constants, whose values live
   in [mathcore-constants](https://github.com/ChrisGVE/mathcore-constants)
@@ -20,8 +22,6 @@ Specified in `SPECIFICATION.md`. Implemented so far:
 
 Not implemented yet:
 
-- The catalog that gives each unit's dimension, symbol, aliases and conversion
-  factor to SI
 - Lookup of unit symbols and SI prefixes
 
 ## Status
