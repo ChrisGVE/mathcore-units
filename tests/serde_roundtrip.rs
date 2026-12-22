@@ -1,13 +1,16 @@
 //! The wire format against the golden fixtures of `tests/fixtures/wire`: every
 //! exchanged value is written as exactly its fixture and read back from it. The
 //! module `tolerance` holds documents that are read although the crate writes them
-//! in another form.
+//! in another form, and `refusal` those that must not be read.
 //!
 //! The fixtures are written by hand from the specification, never by dumping what
 //! the crate produces. A file per enum without data lists all its names; every
 //! other type has a file per case, named after the type.
 
 #![cfg(feature = "serde")]
+
+#[path = "serde_roundtrip/refusal.rs"]
+mod refusal;
 
 use mathcore_units::UnitExpression::{self, Atom, Binary, Literal, Log, Unary};
 use mathcore_units::{
