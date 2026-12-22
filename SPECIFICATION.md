@@ -1273,8 +1273,10 @@ mathcore-units/
 │   ├── catalog/
 │   │   ├── mod.rs                    # master lookup functions
 │   │   ├── unit_spec.rs              # UnitSpec
+│   │   ├── dimensions.rs             # dimensions shared by several entries
 │   │   ├── si_base.rs                # 7 SI base + radian
-│   │   ├── si_derived.rs             # Hz, N, J, W, V, …, °C, liter, minute, hour, …
+│   │   ├── si_derived.rs             # Hz, N, J, W, V, …, °C (§ 5.2)
+│   │   ├── si_additional.rs          # liter, minute, hour, eV, bar, … (§ 5.3)
 │   │   ├── si_legacy.rs              # Gram, Dyne, Erg, Gauss, Poise, Stokes (CGS heritage)
 │   │   ├── imperial.rs               # UK and US customary
 │   │   ├── specialty.rs              # Curie, Roentgen, Carat
@@ -1285,10 +1287,13 @@ mathcore-units/
 └── tests/
     ├── (one file per type)           # dimension.rs, scale.rs, prefix.rs, …
     ├── alias_collision_audit.rs      # CI-gated: zero ambiguity
-    ├── serde_roundtrip.rs               # and rejection of malformed input (§ 7)
-    ├── fixtures/wire/*.json          # golden wire fixtures, one per variant
+    ├── serde_roundtrip.rs            # both directions against the fixtures (§ 7)
+    ├── serde_roundtrip/refusal.rs    # rejection of malformed input (§ 7)
+    ├── fixtures/wire/*.json          # golden wire fixtures, covering every variant
     ├── composition.rs                # § 2.5.1 rules
-    └── catalog_coverage.rs           # one UnitSpec per UnitId; exact scales
+    ├── catalog_coverage.rs           # one UnitSpec per UnitId; exact scales
+    ├── catalog_names.rs              # symbols, names and aliases (§§ 5, 6.2)
+    └── exact_decimal/mod.rs          # exact expected values for the catalog tests
 ```
 
 **Public paths.** Every type is exported at the crate root
