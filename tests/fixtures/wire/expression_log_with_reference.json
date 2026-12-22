@@ -1,0 +1,14 @@
+{
+  "kind": "Log",
+  "value": {
+    "op": "Log10",
+    "argument": {
+      "kind": "Atom",
+      "value": {
+        "id": "Watt",
+        "prefix": "Milli"
+      }
+    },
+    "reference": "Watt"
+  }
+}

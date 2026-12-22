@@ -1,0 +1,10 @@
+{
+  "Length": 1,
+  "Mass": 2,
+  "Time": 3,
+  "Current": 4,
+  "Temperature": 5,
+  "Amount": 6,
+  "Luminosity": 7,
+  "Angle": 8
+}

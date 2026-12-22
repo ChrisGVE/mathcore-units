@@ -1,0 +1,37 @@
+{
+  "kind": "Binary",
+  "value": {
+    "op": "Mul",
+    "left": {
+      "kind": "Atom",
+      "value": {
+        "id": "Watt"
+      }
+    },
+    "right": {
+      "kind": "Unary",
+      "value": {
+        "op": "Inv",
+        "child": {
+          "kind": "Binary",
+          "value": {
+            "op": "Pow",
+            "left": {
+              "kind": "Atom",
+              "value": {
+                "id": "Meter",
+                "prefix": "Centi"
+              }
+            },
+            "right": {
+              "kind": "Literal",
+              "value": {
+                "ratio": "2"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

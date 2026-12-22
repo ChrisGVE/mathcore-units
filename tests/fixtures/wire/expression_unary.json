@@ -1,0 +1,12 @@
+{
+  "kind": "Unary",
+  "value": {
+    "op": "Inv",
+    "child": {
+      "kind": "Atom",
+      "value": {
+        "id": "Second"
+      }
+    }
+  }
+}

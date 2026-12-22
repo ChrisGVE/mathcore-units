@@ -1,0 +1,12 @@
+{
+  "kind": "Log",
+  "value": {
+    "op": "Ln",
+    "argument": {
+      "kind": "Atom",
+      "value": {
+        "id": "Count"
+      }
+    }
+  }
+}

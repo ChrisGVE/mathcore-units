@@ -1,0 +1,18 @@
+{
+  "kind": "Binary",
+  "value": {
+    "op": "Div",
+    "left": {
+      "kind": "Atom",
+      "value": {
+        "id": "Meter"
+      }
+    },
+    "right": {
+      "kind": "Atom",
+      "value": {
+        "id": "Second"
+      }
+    }
+  }
+}
