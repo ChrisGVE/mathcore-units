@@ -1,20 +1,25 @@
 # mathcore-units
 
-Unit and dimension algebra for the mathcore/thales ecosystem.
+Unit and dimension vocabulary for the mathcore/thales ecosystem. The crate holds
+data and types only; unit algebra lives in
+[mathcore-unitalg](https://github.com/ChrisGVE/mathcore-unitalg).
 
-Provides:
+Specified in `SPECIFICATION.md`, not implemented yet:
 
-- Dimension algebra over SI base dimensions (length, mass, time, electric
-  current, thermodynamic temperature, amount of substance, luminous intensity)
-- `Unit` types: base, prefixed (scale), composed (derived), alternative-system
-- Unit arithmetic (multiply, divide, power) with automatic dimension tracking
-- Conversion between compatible units via SI-base factoring
+- `Dimension`: exponents over eight base dimensions (the seven of the SI, plus
+  plane angle)
+- `UnitId`: a closed vocabulary of named units, with a catalog giving each one's
+  dimension, symbol, aliases and conversion factor to SI
+- `UnitExpression`: a small expression tree for compound units such as m/s
+- `ConstantId`: names of physical and mathematical constants, whose values live
+  in [mathcore-constants](https://github.com/ChrisGVE/mathcore-constants)
+- Lookup of unit symbols and SI prefixes
 - Serde-capable wire format (opt-in via `serde` feature)
 - `no_std + alloc` support (opt in via `default-features = false`)
 
 ## Status
 
-**Pre-release.** The specification is being drafted; API will settle before
+**Pre-release.** The specification is a draft under review; the API will settle before
 the `0.1.0` release to crates.io. Consumers downstream of mathcore-units
 (mathcore-constants, mathlex annotations, thales unit propagation) depend on
 a stable `0.1.0` and should track the specification before integrating.

@@ -1,7 +1,7 @@
 [package]
 name = "mathcore-units"
 version = "0.1.0"
-description = "Unit and dimension algebra for the mathcore/thales ecosystem: SI base dimensions, unit types, conversion, and serde-capable wire format"
+description = "Unit and dimension vocabulary for the mathcore/thales ecosystem: base dimensions, named units, conversion factors, and serde-capable wire format"
 readme = "README.md"
 repository = "https://github.com/ChrisGVE/mathcore-units"
 documentation = "https://docs.rs/mathcore-units"
