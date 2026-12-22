@@ -135,7 +135,7 @@ pub enum System {
     SI,          // meter-kilogram-second; includes SI-derived legacy units
                  //  (Gram, Dyne, Erg, Gauss, Poise, Stokes, bar, torr, atmosphere,
                  //  astronomical units, eV, etc.)
-    Imperial,    // UK default; US customary variants exposed as explicit UnitIds
+    Imperial,    // UK and US customary; volumes that differ are separate UnitIds
     None,        // system-neutral (dimensionless, counts)
 }
 ```
@@ -163,13 +163,13 @@ length units with large scale factors (exact modern definitions: IAU
 2012 AU, c · Julian year for ly). No special treatment — same category
 as km or nm.
 
-**Imperial UK default:** "Imperial" refers to the UK system
-post-1824. Length and mass units (Foot, Inch, Yard, Mile, Pound,
-Ounce) are identical UK/US post-1959 international agreement, single
-UnitId each. Volume units differ (UK gallon = 4.546 L, US gallon =
-3.785 L): UK variant is the default UnitId (`Gallon`, `Pint`, `Quart`,
-`FluidOunce`); US variants are explicit (`GallonUS`, `PintUS`,
-`QuartUS`, `FluidOunceUS`).
+**Imperial covers UK and US customary units.** Length and mass units (Foot,
+Inch, Yard, Mile, Pound, Ounce) are identical since the 1959 international
+agreement and have a single UnitId each. Volume units differ (UK gallon =
+4.546 L, US gallon = 3.785 L), so each exists twice and always says which it
+is: `GallonUK` and `GallonUS`, and likewise for quart, pint and fluid ounce.
+There is no default: a plain `gal` or `gallon` is not a unit, because either
+reading would give half the users a wrong volume without an error.
 
 ### 2.4 `UnitId` — vocabulary enum
 
@@ -211,10 +211,10 @@ pub enum UnitId {
     Poise, Stokes,                      // dynamic, kinematic viscosity — rheology/petroleum
     Gauss,                              // magnetic flux density — astrophysics pulsar/stellar fields
 
-    // --- Imperial (UK default; US variants below) ---
+    // --- Imperial (UK and US customary) ---
     Foot, Inch, Yard, Mile, NauticalMile,       // UK = US, post-1959 agreement
     Pound, Ounce, Slug, Grain,                   // UK = US, post-1959 agreement
-    Gallon, Quart, Pint, FluidOunce,             // UK (Gallon = 4.546 L)
+    GallonUK, QuartUK, PintUK, FluidOunceUK,     // GallonUK = 4.546 L
     GallonUS, QuartUS, PintUS, FluidOunceUS,     // US customary (GallonUS = 3.785 L)
     DegreeFahrenheit, DegreeRankine,
     FootPound, BritishThermalUnit, Horsepower,
@@ -791,11 +791,10 @@ unit-expression leaves). If a user's main expression uses `G` as the
 gravitational constant, the token resolves in the main-expression
 space, not the unit-annotation space.
 
-### 5.5 Imperial (UK default; US variants explicit)
+### 5.5 Imperial (UK and US customary)
 
-"Imperial" refers to the UK system post-1824. Length and mass units
-are UK = US (post-1959 international agreement). Volume units
-differ — UK variant is the default UnitId, US variant is explicit.
+Length and mass units are the same in the UK and the US (1959 international
+agreement). Volume units differ, and every one names its country (§ 2.3).
 
 | UnitId | Symbol | Dimension | Linear scale → SI canonical |
 |---|---|---|---|
@@ -808,10 +807,10 @@ differ — UK variant is the default UnitId, US variant is explicit.
 | Ounce | oz | Mass | 0.028349523125 (UK = US avoirdupois) |
 | Slug | slug | Mass | 0.45359237 · 9.80665 / 0.3048 (exact, ≈ 14.5939); composed: lbf·s²·ft⁻¹ |
 | Grain | gr | Mass | 6.479891e-5 |
-| Gallon | gal | Volume | 4.54609e-3 (exact, **UK gallon**) |
-| Quart | qt | Volume | 1.1365225e-3 (UK, = ¼ UK gallon) |
-| Pint | pt | Volume | 5.6826125e-4 (UK, = ⅛ UK gallon) |
-| FluidOunce | floz | Volume | 2.84130625e-5 (UK, = 1/160 UK gallon) |
+| GallonUK | gal_uk | Volume | 4.54609e-3 (exact, **UK gallon**) |
+| QuartUK | qt_uk | Volume | 1.1365225e-3 (UK, = ¼ UK gallon) |
+| PintUK | pt_uk | Volume | 5.6826125e-4 (UK, = ⅛ UK gallon) |
+| FluidOunceUK | floz_uk | Volume | 2.84130625e-5 (UK, = 1/160 UK gallon) |
 | GallonUS | gal_us | Volume | 3.785411784e-3 (exact, US); composed: in³, k = 231 |
 | QuartUS | qt_us | Volume | 9.46352946e-4 (US) |
 | PintUS | pt_us | Volume | 4.73176473e-4 (US) |
@@ -840,8 +839,10 @@ reads as length times mass. The sound pressure level is `dBSPL`.
 - Users wanting Gram must use `g`; `gr` is imperial grain.
 - Catalog's alias table enforces this via audit.
 
-**US volume units** carry `_us` in their symbol. The bare `gal`, `qt`, `pt` and
-`floz` are the UK units.
+**No default for volumes.** `gal`, `qt`, `pt` and `floz`, and the names
+`gallon`, `quart`, `pint` and `fluid_ounce`, resolve to nothing. A default
+could be added later in a compatible release; it could never be changed or
+removed in one.
 
 ### 5.5a Mass (commercial / specialty)
 
@@ -1042,10 +1043,10 @@ of the same unit (`ohm`), so that it takes either form of prefix.
 | Ounce | ounce, ounces | — |
 | Slug | slug, slugs | — |
 | Grain | grain, grains | — |
-| Gallon | gallon, gallons | — |
-| Quart | quart, quarts | — |
-| Pint | pint, pints | — |
-| FluidOunce | fluid_ounce, fluid_ounces | — |
+| GallonUK | uk_gallon, uk_gallons, gallon_uk, imperial_gallon, imperial_gallons | uk_gal |
+| QuartUK | uk_quart, uk_quarts, quart_uk, imperial_quart, imperial_quarts | uk_qt |
+| PintUK | uk_pint, uk_pints, pint_uk, imperial_pint, imperial_pints | uk_pt |
+| FluidOunceUK | uk_fluid_ounce, uk_fluid_ounces, fluid_ounce_uk, imperial_fluid_ounce, imperial_fluid_ounces | uk_floz |
 | GallonUS | us_gallon, us_gallons, gallon_us | usgal, us_gal |
 | QuartUS | us_quart, us_quarts, quart_us | us_qt |
 | PintUS | us_pint, us_pints, pint_us | us_pt |
@@ -1132,6 +1133,7 @@ audit confirms no ambiguity exists. The audit tests (run in CI):
 | `mb` | (Milli, Barn) | Prefix decomp; the millibar is `mbar` |
 | `hbar` | (Hecto, Bar) | Prefix decomp; ℏ is a constant, not a unit |
 | `kilogram`, `kilograms`, `kilogramme`, `kilogrammes` | Kilogram | Direct name, over kilo + gram; same quantity |
+| `gal`, `qt`, `pt`, `floz` | (reject) | UK and US sizes differ; write `gal_uk` or `gal_us` |
 | `m` | Meter | Bare, case-sensitive; Milli prefix needs a companion atom |
 | `h` | Hour | Bare atom; Hecto prefix needs companion atom |
 | `hm` | (Hecto, Meter) | Prefix decomp |
@@ -1242,7 +1244,7 @@ mathcore-units/
 │   │   ├── si_base.rs                # 7 SI base + radian
 │   │   ├── si_derived.rs             # Hz, N, J, W, V, …, °C, liter, minute, hour, …
 │   │   ├── si_legacy.rs              # Gram, Dyne, Erg, Gauss, Poise, Stokes (CGS heritage)
-│   │   ├── imperial.rs               # UK default + US variants
+│   │   ├── imperial.rs               # UK and US customary
 │   │   ├── specialty.rs              # Curie, Roentgen, Carat
 │   │   ├── logarithmic.rs            # dB family + Neper
 │   │   ├── constants_as_units.rs     # SolarMass, ElectronMass, …
@@ -1299,7 +1301,7 @@ misses a variant of a `#[non_exhaustive]` enum.
 | MU-2 | Dimension as sparse BTreeMap<BaseDim, i32> with zero-omission | Blocker |
 | MU-3 | 3-entry System enum (SI / Imperial / None); MKS, CGS, Natural, Planck not as Systems | Blocker |
 | MU-4 | UnitId enum, `#[non_exhaustive]`, serialized as its variant name | Blocker |
-| MU-5 | Catalog: SI base + SI derived named + SI-derived additional + SI-derived legacy (CGS heritage) + Imperial (UK default + US variants) + mass, radiation and logarithmic units + constants-as-units + dimensionless; every field of every entry has a stated value | Blocker |
+| MU-5 | Catalog: SI base + SI derived named + SI-derived additional + SI-derived legacy (CGS heritage) + Imperial (UK and US customary) + mass, radiation and logarithmic units + constants-as-units + dimensionless; every field of every entry has a stated value | Blocker |
 | MU-6 | Conversion enum with 4 variants: Linear / Affine / Logarithmic / FromConstant; every scale exact, including powers of π | Blocker |
 | MU-7 | ConstantId enum (ID-only, values in mathcore-constants) | Blocker |
 | MU-8 | UnitExpression parallel mini-AST with restricted operators (no trig, no calculus, no relation); `+` and `−` carry dimension-unification semantics, not pointwise arithmetic | Blocker |
@@ -1310,7 +1312,7 @@ misses a variant of a `#[non_exhaustive]` enum.
 | MU-13 | No unit algebra: only data, types, token lookup, and bringing scales and dimensions to normal form | Required |
 | MU-14 | Documentation coverage: README + this SPECIFICATION, whose § 7 is the wire-format contract | Required |
 | MU-15 | Unicode glyph aliases always-on (µ, Ω, M_⊙, R_⊕, M_☾, etc.); no feature flag | Required |
-| MU-16 | Imperial volume units: UK default, US explicit variants (`Gallon` = UK, `GallonUS` = US; same pattern for pint/quart/floz) | Required |
+| MU-16 | Imperial volume units exist as explicit UK and US variants (`GallonUK`, `GallonUS`; same for quart, pint, fluid ounce); the plain symbols and names are rejected | Required |
 | MU-17 | Composed units record their composition; the four rules of § 2.5.1 hold | Blocker |
 | MU-18 | The catalog is a `static` table of constant data, identical with and without `std` | Blocker |
 | MU-19 | Every catalog entry states a prefix policy; `kpc`, `Mpc`, `Gyr`, `kWh`, `mas`, `micrometer` resolve, `kkg`, `kmeter` do not | Required |
@@ -1339,9 +1341,10 @@ Decisions confirmed during spec review (2026-04-22):
    Erg, Poise, Stokes, Gauss) retained as SI-derived legacy entries.
    Obsolete EM variants (StatVolt / StatCoulomb / StatAmpere /
    Oersted / Maxwell / abampere-abvolt) removed from UnitId entirely.
-7. **Imperial = UK default, US explicit.** Length and mass UK = US
-   (post-1959 international agreement); volume UK default with US
-   variants as separate UnitIds.
+7. **Imperial is not a default for volumes.** Length and mass UK = US
+   (post-1959 international agreement); volume units exist as separate UK and
+   US UnitIds. The UK default first chosen here was dropped on 2026-12-22 by
+   Chris: plain `gal` is rejected.
 8. **MKS, Natural, Planck dropped as Systems.** MKS was pre-SI,
    absorbed. Natural's only practical-use unit (eV) is an SI-derived
    energy entry. Planck units are deferred to a future catalog
