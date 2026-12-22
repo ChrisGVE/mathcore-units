@@ -19,8 +19,8 @@ Specified in `SPECIFICATION.md`, not implemented yet:
 
 ## Status
 
-**Pre-release.** The specification is a draft under review; the API will settle before
-the `0.1.0` release to crates.io. Consumers downstream of mathcore-units
+**Pre-release.** The specification is frozen and the library is being built to it.
+Nothing is on crates.io yet. Consumers downstream of mathcore-units
 (mathcore-constants, mathlex annotations, thales unit propagation) depend on
 a stable `0.1.0` and should track the specification before integrating.
 
