@@ -34,11 +34,17 @@ mod macros;
 mod constant_id;
 mod dimension;
 mod prefix;
+mod scale;
 mod system;
 mod unit_id;
 
 pub use constant_id::ConstantId;
 pub use dimension::{BaseDim, Dimension};
 pub use prefix::{PrefixPolicy, SiPrefix};
+pub use scale::{Scale, StaticScale};
 pub use system::System;
 pub use unit_id::UnitId;
+
+/// The arbitrary-precision rational number inside a [`Scale`], from the
+/// `num-rational` crate.
+pub use num_rational::BigRational;
