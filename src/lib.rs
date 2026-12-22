@@ -32,6 +32,7 @@ extern crate alloc;
 mod macros;
 
 mod constant_id;
+mod conversion;
 mod dimension;
 mod prefix;
 mod scale;
@@ -39,6 +40,7 @@ mod system;
 mod unit_id;
 
 pub use constant_id::ConstantId;
+pub use conversion::{Conversion, LogBase, LogQuantity};
 pub use dimension::{BaseDim, Dimension};
 pub use prefix::{PrefixPolicy, SiPrefix};
 pub use scale::{Scale, StaticScale};
