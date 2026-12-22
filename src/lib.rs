@@ -1,14 +1,36 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Unit and dimension vocabulary for computer algebra: the names of units,
+//! prefixes and physical constants, the dimensions they have, and the exact
+//! numbers that convert them.
+//!
+//! The crate holds data and types only. It multiplies no units and converts no
+//! values; those operations belong to the crates built on it.
+//!
+//! # Example
+//!
+//! ```
+//! use mathcore_units::{BaseDim, Dimension};
+//!
+//! let acceleration = Dimension::from_exponents([(BaseDim::Length, 1), (BaseDim::Time, -2)]);
+//! assert_eq!(acceleration.exponent(BaseDim::Time), -2);
+//! assert_eq!(acceleration.exponent(BaseDim::Mass), 0);
+//! ```
+//!
+//! # Features
+//!
+//! - `std` (default) is passed on to the dependencies. The crate itself needs
+//!   only `alloc`, so it builds for targets without the standard library when
+//!   default features are off.
+//! - `serde` gives every type that is exchanged a stable wire format.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#![no_std]
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+extern crate alloc;
+
+#[macro_use]
+mod macros;
+
+mod dimension;
+
+pub use dimension::{BaseDim, Dimension};

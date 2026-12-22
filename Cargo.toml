@@ -12,13 +12,15 @@ edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.85"
 
-[dependencies]
-serde = { version = "1", features = ["derive"], optional = true }
-
 [features]
 default = ["std"]
-std = []
+# The crate itself needs only `alloc`; `std` is passed on to the dependencies.
+std = ["num-rational/std", "serde?/std"]
 serde = ["dep:serde"]
+
+[dependencies]
+num-rational = { version = "0.4", default-features = false, features = ["num-bigint"] }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
 
 [dev-dependencies]
 serde_json = "1"
