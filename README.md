@@ -21,17 +21,14 @@ a stable `0.1.0` and should track the specification before integrating.
 
 ## Relationship to thales
 
-This crate is a **subordinate member** of the thales workspace. Its API is
+This crate is an independent member of the thales family of libraries. Its API is
 driven by thales's needs for unit-aware computer algebra, under the thales
 v0.10.0 unit-propagation milestone and mathlex's M-R2 annotation work.
 Backward compatibility is maintained additively once `0.1.0` ships.
 
-See the workspace-level `CLAUDE.md` for governance notes.
-
 ## Install
 
-Not yet published to crates.io. Track this repository or the thales workspace
-for release readiness.
+Not yet published to crates.io. Track this repository for release readiness.
 
 ## License
 
